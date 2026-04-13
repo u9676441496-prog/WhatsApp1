@@ -1,0 +1,126 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId}
+// Fields:
+//   - uid: string (required) - Firebase Auth UID
+//   - displayName: string (optional, max 50) - User's name
+//   - photoURL: string (optional) - User's photo
+//   - phoneNumber: string (required, immutable) - Generated +032 number
+//   - status: string (optional) - 'online' or 'offline'
+//   - lastSeen: string (optional) - ISO 8601 timestamp
+//
+// Collection: chats
+// Document ID: {chatId}
+// Fields:
+//   - participants: list (required, size 2) - Array of 2 UIDs
+//   - lastMessage: map (optional) - { text, senderId, timestamp, expiresAt }
+//   - updatedAt: timestamp (required) - Last update time
+//
+// Collection: chats/{chatId}/messages
+// Document ID: {messageId}
+// Fields:
+//   - senderId: string (required) - UID of sender
+//   - text: string (optional, max 1000) - Message content
+//   - imageUrl: string (optional) - Base64 or URL
+//   - audioUrl: string (optional) - Base64 or URL
+//   - timestamp: timestamp (required) - Sent time
+//   - expiresAt: string (required) - ISO 8601 Expiry time
+//   - type: string (required) - 'text', 'image', 'audio', 'call'
+//   - viewOnce: bool (optional) - Delete after view
+//   - viewedBy: list (optional) - UIDs who viewed
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "beginesalberto234@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isRecent(ts) {
+      return ts > request.time - duration.value(5, 'm') && ts < request.time + duration.value(5, 'm');
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'phoneNumber']) &&
+             data.uid == request.auth.uid &&
+             data.phoneNumber is string && data.phoneNumber.matches("^\\+032\\d{9}$") &&
+             data.phoneNumber.size() == 13 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 50)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2000)) &&
+             (!('status' in data) || data.status in ['online', 'offline']);
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['participants', 'updatedAt']) &&
+             data.participants is list && data.participants.size() == 2 &&
+             request.auth.uid in data.participants &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'timestamp', 'expiresAt', 'type']) &&
+             data.senderId == request.auth.uid &&
+             data.type in ['text', 'image', 'audio', 'call'] &&
+             (!('text' in data) || (data.text is string && data.text.size() <= 1000)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000000)) &&
+             (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() <= 1000000)) &&
+             (!('viewOnce' in data) || data.viewOnce is bool) &&
+             (!('viewedBy' in data) || (data.viewedBy is list && data.viewedBy.size() <= 2));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Allow read if authenticated, but only for finding users by phone number or starting a chat.
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      request.resource.data.phoneNumber == resource.data.phoneNumber;
+    }
+
+    match /chats/{chatId} {
+      allow read: if isAuthenticated() && request.auth.uid in resource.data.participants;
+      allow create: if isAuthenticated() && isValidChat(request.resource.data);
+      allow update: if (isAuthenticated() && request.auth.uid in resource.data.participants && 
+                        isValidChat(request.resource.data) &&
+                        request.resource.data.participants == resource.data.participants) || isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow create: if isAuthenticated() && 
+                        request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
+                        isValidMessage(request.resource.data) &&
+                        isRecent(request.resource.data.timestamp);
+        allow update: if isAuthenticated() && 
+                        request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
+                        isValidMessage(request.resource.data) &&
+                        request.resource.data.senderId == resource.data.senderId &&
+                        request.resource.data.timestamp == resource.data.timestamp;
+        allow delete: if isAuthenticated() && 
+                        (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants || isAdmin());
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix: Nexus Chat",
+  "description": "A modern real-time messaging app with unique identifiers, ephemeral messages, and VoIP calls.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ]
+}

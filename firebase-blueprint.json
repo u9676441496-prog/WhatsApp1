@@ -1,0 +1,60 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user profile in the application.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "photoURL": { "type": "string", "description": "The user's profile picture URL." },
+        "phoneNumber": { "type": "string", "description": "The unique generated phone number (+032 XXX XXX XXX)." },
+        "status": { "type": "string", "enum": ["online", "offline"], "description": "The user's current status." },
+        "lastSeen": { "type": "string", "format": "date-time", "description": "The timestamp of the user's last activity." }
+      },
+      "required": ["uid", "phoneNumber"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A conversation between two users.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "items": { "type": "string" }, "description": "Array of UIDs of the participants." },
+        "lastMessage": { "type": "object", "description": "The last message sent in this chat." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "The timestamp of the last update." }
+      },
+      "required": ["participants", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A message sent in a chat.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "description": "The UID of the sender." },
+        "text": { "type": "string", "description": "The message content." },
+        "imageUrl": { "type": "string", "description": "Base64 or URL of an image." },
+        "audioUrl": { "type": "string", "description": "Base64 or URL of an audio recording." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "When the message was sent." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "When the message should be deleted (1 hour after timestamp)." },
+        "type": { "type": "string", "enum": ["text", "image", "audio", "call"], "description": "The type of message." },
+        "viewOnce": { "type": "boolean", "description": "Whether the message should be deleted after one view." },
+        "viewedBy": { "type": "array", "items": { "type": "string" }, "description": "List of UIDs who have viewed the message." }
+      },
+      "required": ["senderId", "timestamp", "expiresAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents."
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Chat metadata documents."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages within a specific chat."
+    }
+  }
+}
